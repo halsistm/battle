@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ヘタウマ奥義コマンドバトル</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --ink: #121212;
+  --paper: #f8f1dc;
+  --red: #e34b35;
+  --blue: #276fd2;
+  --gold: #f3c542;
+}
+body {
+  min-height: 100vh;
+  overflow: hidden;
+  background: #171717;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+.wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(243,197,66,.24), transparent 25%),
+    radial-gradient(circle at 82% 78%, rgba(39,111,210,.20), transparent 28%),
+    linear-gradient(135deg, #1b2535, #211f1c 52%, #351b1a);
+}
+.game {
+  position: relative;
+  width: min(96vw, 980px);
+  aspect-ratio: 16 / 10;
+  max-height: 92vh;
+  border: 3px solid #090909;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 18px 0 rgba(0,0,0,.35);
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  background: var(--paper);
+}
+.hud {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+  pointer-events: none;
+  color: #111;
+  text-shadow: 1px 1px 0 rgba(255,255,255,.7);
+}
+.meter { display: grid; gap: 4px; }
+.meter.right { text-align: right; }
+.name {
+  font-size: clamp(10px, 1.8vw, 15px);
+  font-weight: 900;
+  letter-spacing: 0;
+}
+.bar {
+  height: clamp(12px, 2.1vw, 18px);
+  border: 2px solid #111;
+  background: rgba(255,255,255,.68);
+  overflow: hidden;
+}
+.fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: repeating-linear-gradient(-12deg, #e34b35 0 10px, #ff7550 10px 16px);
+}
+.right .fill {
+  transform-origin: right center;
+  margin-left: auto;
+  background: repeating-linear-gradient(12deg, #276fd2 0 10px, #6fb1ff 10px 16px);
+}
+.round {
+  min-width: 80px;
+  padding: 4px 8px;
+  border: 2px solid #111;
+  border-radius: 4px;
+  background: rgba(248,241,220,.82);
+  text-align: center;
+  font-size: clamp(12px, 2vw, 18px);
+  font-weight: 900;
+}
+.technique {
+  position: absolute;
+  left: 50%;
+  top: 31%;
+  width: min(92%, 840px);
+  transform: translate(-50%, -50%) rotate(-3deg);
+  pointer-events: none;
+  opacity: 0;
+  color: #111;
+  text-align: center;
+  font-weight: 900;
+  line-height: .92;
+  letter-spacing: 0;
+  -webkit-text-stroke: 2px #fff0b8;
+  text-shadow: 5px 5px 0 var(--red), -4px -3px 0 var(--blue), 0 10px 0 rgba(0,0,0,.18);
+}
+.technique .small {
+  display: block;
+  margin-bottom: 8px;
+  font-size: clamp(13px, 2.4vw, 22px);
+}
+.technique .big {
+  display: block;
+  font-size: clamp(38px, 10vw, 118px);
+}
+.technique.show { animation: techPop 920ms steps(3, end); }
+@keyframes techPop {
+  0% { opacity: 0; transform: translate(-50%, -48%) scale(.2) rotate(12deg); }
+  10% { opacity: 1; transform: translate(-50%, -50%) scale(1.72) rotate(-7deg); }
+  34% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(4deg); }
+  76% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -66%) scale(.78) rotate(6deg); }
+}
+.command {
+  position: absolute;
+  inset: auto 12px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: end;
+  color: #111;
+}
+.readout {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  pointer-events: none;
+  text-shadow: 1px 1px 0 rgba(255,255,255,.62);
+}
+.status {
+  font-size: clamp(10px, 1.5vw, 13px);
+  font-weight: 900;
+}
+.chosen {
+  min-height: 28px;
+  font-size: clamp(15px, 2.7vw, 26px);
+  font-weight: 900;
+  letter-spacing: 0;
+}
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(88px, 1fr));
+  gap: 8px;
+  width: min(52vw, 520px);
+}
+button {
+  min-height: 50px;
+  border: 2px solid #111;
+  border-radius: 6px;
+  background: rgba(248,241,220,.88);
+  color: #111;
+  font: 900 clamp(12px, 1.8vw, 18px) ui-monospace, monospace;
+  box-shadow: 0 4px 0 #111;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button:hover { background: #fff5bd; }
+button:active, button.selected {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #111;
+  background: #f3c542;
+}
+button[disabled] {
+  cursor: default;
+  opacity: .55;
+  transform: none;
+  box-shadow: 0 4px 0 #111;
+}
+.result {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%) rotate(2deg);
+  padding: 7px 12px;
+  border: 2px solid #111;
+  border-radius: 5px;
+  background: rgba(248,241,220,.82);
+  font-size: clamp(12px, 2.2vw, 20px);
+  font-weight: 900;
+  opacity: 0;
+  pointer-events: none;
+}
+.result.show { animation: resultPop 1000ms steps(2, end); }
+@keyframes resultPop {
+  0% { opacity: 0; transform: translate(-50%, -42%) scale(.7) rotate(-4deg); }
+  16%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(2deg); }
+  100% { opacity: 0; transform: translate(-50%, -57%) scale(.9) rotate(5deg); }
+}
+@media (max-width: 680px) {
+  .wrap { padding: 0; }
+  .game {
+    width: 100vw;
+    aspect-ratio: 3 / 4;
+    max-height: 100vh;
+    border-radius: 0;
+    border-width: 2px;
+    background: linear-gradient(#f8f1dc 0 48%, #201c19 48% 100%);
+  }
+  canvas { width: 100%; height: auto; }
+  .hud { inset: 8px 8px auto; gap: 6px; }
+  .name { font-size: 10px; }
+  .round { min-width: 54px; padding: 2px 5px; }
+  .command {
+    inset: auto 8px 10px;
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .readout {
+    color: #f8f1dc;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .chips {
+    width: 100%;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  button { min-height: 43px; font-size: 14px; }
+  .chosen { min-height: 24px; font-size: 18px; }
+  .technique { top: 25%; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="game" aria-label="熟語コマンド選択バトル">
+    <canvas id="c" width="640" height="400"></canvas>
+    <div class="hud">
+      <div class="meter">
+        <div class="name">PLAYER / 勝率 <span id="pOdds">--</span></div>
+        <div class="bar"><div id="pHp" class="fill"></div></div>
+      </div>
+      <div id="phase" class="round">選択</div>
+      <div class="meter right">
+        <div class="name">RIVAL / 威力 <span id="ePower">--</span></div>
+        <div class="bar"><div id="eHp" class="fill"></div></div>
+      </div>
+    </div>
+    <div id="technique" class="technique"><span class="small"></span><span class="big"></span></div>
+    <div id="result" class="result">判定</div>
+    <div class="command">
+      <div class="readout">
+        <div id="status" class="status">熟語を3つ選べ。勝ちやすさと威力が毎回ゆらぐ。</div>
+        <div id="chosen" class="chosen">---</div>
+      </div>
+      <div id="chips" class="chips" aria-label="command words"></div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const W = 640, H = 400;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const pHpEl = document.getElementById('pHp');
+const eHpEl = document.getElementById('eHp');
+const pOddsEl = document.getElementById('pOdds');
+const ePowerEl = document.getElementById('ePower');
+const phaseEl = document.getElementById('phase');
+const chipsEl = document.getElementById('chips');
+const chosenEl = document.getElementById('chosen');
+const statusEl = document.getElementById('status');
+const techniqueEl = document.getElementById('technique');
+const resultEl = document.getElementById('result');
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.setClearColor(0xf8f1dc);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf8f1dc);
+const camera = new THREE.PerspectiveCamera(36, W / H, 0.1, 100);
+camera.position.set(0, 4.9, 11);
+camera.lookAt(0, 1.3, 0);
+
+scene.add(new THREE.HemisphereLight(0xfff6cf, 0x324661, 1.55));
+const sun = new THREE.DirectionalLight(0xffffff, 1.16);
+sun.position.set(-3.2, 7, 5);
+scene.add(sun);
+
+function mat(color) { return new THREE.MeshLambertMaterial({ color }); }
+function mesh(geo, material, parent, pos, scale) {
+  const m = new THREE.Mesh(geo, material);
+  if (pos) m.position.set(pos[0], pos[1], pos[2]);
+  if (scale) m.scale.set(scale[0], scale[1], scale[2]);
+  parent.add(m);
+  return m;
+}
+mesh(new THREE.BoxGeometry(16, .24, 8), mat(0xe7cc88), scene, [0, -.18, 0]);
+mesh(new THREE.BoxGeometry(16, 5, .22), mat(0xbad9e8), scene, [0, 2.28, -3.9]);
+const railMat = mat(0x181818);
+for (let i = -7; i <= 7; i += 2) mesh(new THREE.BoxGeometry(.08, 1.6, .08), railMat, scene, [i, .85, -3.72]);
+for (let y of [.45, 1.05, 1.65]) mesh(new THREE.BoxGeometry(14.5, .07, .07), railMat, scene, [0, y, -3.68]);
+for (let x of [-6.8, 6.8]) mesh(new THREE.BoxGeometry(.34, 2.8, .34), mat(0x2a2a2a), scene, [x, 1.25, -3.55]);
+
+function makeFighter(color, accent, side) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const skin = mat(0xf2b17b);
+  const parts = {
+    root,
+    body: mesh(new THREE.BoxGeometry(.72, 1.22, .46), mat(color), root, [0, 1.15, 0]),
+    head: mesh(new THREE.DodecahedronGeometry(.38, 0), skin, root, [0, 2.03, .02]),
+    hair: mesh(new THREE.BoxGeometry(.56, .18, .42), mat(0x151515), root, [0, 2.33, -.02]),
+    chest: mesh(new THREE.BoxGeometry(.78, .24, .5), mat(accent), root, [0, 1.45, .03]),
+    scarf: mesh(new THREE.BoxGeometry(.18, .55, .12), mat(accent), root, [side * .28, 1.73, .23]),
+    lArm: mesh(new THREE.BoxGeometry(.22, .84, .24), skin, root, [-.56, 1.18, 0]),
+    rArm: mesh(new THREE.BoxGeometry(.22, .84, .24), skin, root, [.56, 1.18, 0]),
+    lLeg: mesh(new THREE.BoxGeometry(.26, .92, .28), mat(0x222222), root, [-.24, .36, 0]),
+    rLeg: mesh(new THREE.BoxGeometry(.26, .92, .28), mat(0x222222), root, [.24, .36, 0])
+  };
+  Object.values(parts).forEach(part => {
+    if (part.isMesh) part.rotation.order = 'YXZ';
+  });
+  return parts;
+}
+const playerMesh = makeFighter(0xe34b35, 0xf3c542, 1);
+const enemyMesh = makeFighter(0x276fd2, 0x72d37b, -1);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: .18 });
+const pShadow = mesh(new THREE.CircleGeometry(.8, 14), shadowMat.clone(), scene, [0, .01, 0], [1.18, .4, 1]);
+const eShadow = mesh(new THREE.CircleGeometry(.8, 14), shadowMat.clone(), scene, [0, .012, 0], [1.18, .4, 1]);
+pShadow.rotation.x = eShadow.rotation.x = -Math.PI / 2;
+
+const WORDS = [
+  '超絶','隼轟','獰猛','慟哭','泡沫','涅槃','朧月','隻眼','開闢','黎明','月虹','霹靂',
+  '麒麟','驟雨','喇嘛','混沌','彗星','日蝕','傀儡','咆哮','狡猾','鳳凰','齟齬',
+  '森羅万象','魑魅魍魎','風林火山','輪廻転生','国士無双','天衣無縫','幻影','虚無',
+  '火影','菩薩','漆黒','終焉','深淵','審判','刹那','殺戮','紅蓮','煉獄','穢土',
+  '厭世','空蝉','慈悲','久遠','復讐','陽炎','蒼穹','十六夜','真紅','那由多','白夜',
+  '極夜','緋天','宵闇','剛毅','使徒','無双','恍惚','懺悔','殲滅','不知火','閃光',
+  '朱雀','玄武','白虎','青竜','怒涛','紺碧','火焔','輪廻','叡智','魔眼','冥府'
+];
+const SUFFIXES = ['獄','撃','斬','波'];
+const COLORS = [
+  { name: '紅蓮', bg: 0xf7dfbd, primary: '#ef3f2d', second: '#ffd447', dark: '#161111' },
+  { name: '蒼穹', bg: 0xdff2ff, primary: '#2f86ff', second: '#89f7ff', dark: '#0d1a2c' },
+  { name: '極夜', bg: 0xe8e3fb, primary: '#792df0', second: '#ff64cc', dark: '#130d24' },
+  { name: '閃光', bg: 0xfff7cd, primary: '#ffe84a', second: '#111111', dark: '#29220a' },
+  { name: '玄武', bg: 0xe5f3df, primary: '#21a36d', second: '#243b2e', dark: '#0b1f17' },
+  { name: '白夜', bg: 0xf4fbff, primary: '#ffffff', second: '#1d69ff', dark: '#091327' },
+  { name: '毒紫', bg: 0xefe4ff, primary: '#b13cff', second: '#72ff52', dark: '#1c0a25' },
+  { name: '金剛', bg: 0xffefd1, primary: '#ff9a22', second: '#2a1a0a', dark: '#231000' },
+  { name: '月虹', bg: 0xeaf7f1, primary: '#22c7b8', second: '#ff5ea8', dark: '#08211f' }
+];
+const MOVES = [
+  { name: '流星突進', bias: 18, power: 14, camera: 'chase', action: 'lunge', effect: 'comet' },
+  { name: '螺旋昇天', bias: 5, power: 24, camera: 'orbit', action: 'upper', effect: 'spiral' },
+  { name: '影分身乱舞', bias: 11, power: 18, camera: 'saw', action: 'afterimage', effect: 'slash' },
+  { name: '天地断裂', bias: -7, power: 32, camera: 'crash', action: 'drop', effect: 'pillar' },
+  { name: '雷光反転', bias: 24, power: 10, camera: 'snap', action: 'blink', effect: 'bolt' },
+  { name: '虚空大波', bias: -13, power: 38, camera: 'wide', action: 'wave', effect: 'wave' },
+  { name: '零距離掌底', bias: 28, power: 9, camera: 'macro', action: 'palm', effect: 'rings' },
+  { name: '天蓋落星', bias: -18, power: 44, camera: 'top', action: 'meteor', effect: 'meteor' },
+  { name: '奈落蹴撃', bias: -3, power: 27, camera: 'low', action: 'heel', effect: 'quake' },
+  { name: '十字閃断', bias: 8, power: 22, camera: 'roll', action: 'cross', effect: 'cross' },
+  { name: '残像百裂', bias: 15, power: 17, camera: 'tunnel', action: 'rush', effect: 'saw' },
+  { name: '絶対防壁砕き', bias: -24, power: 52, camera: 'handheld', action: 'breaker', effect: 'nova' }
+];
+const TYPE_BEATS = [
+  [0, 1, -1, 1],
+  [-1, 0, 1, 1],
+  [1, -1, 0, -1],
+  [-1, -1, 1, 0]
+];
+
+const effects = [];
+const state = {
+  phase: 'select',
+  player: { hp: 100, x: -2.6, y: 0, z: .35, vx: 0, vy: 0, face: 1, action: 'idle', actionT: 0 },
+  enemy: { hp: 100, x: 2.6, y: 0, z: -.35, vx: 0, vy: 0, face: -1, action: 'idle', actionT: 0 },
+  offered: [],
+  selected: [],
+  playerTech: null,
+  enemyTech: null,
+  winner: null,
+  timer: 0,
+  shake: 0,
+  round: 1,
+  palette: COLORS[0],
+  move: MOVES[0]
+};
+
+function rand(n) { return Math.floor(Math.random() * n); }
+function sample(arr, count) {
+  const pool = arr.slice();
+  const out = [];
+  while (out.length < count && pool.length) out.push(pool.splice(rand(pool.length), 1)[0]);
+  return out;
+}
+function wordScore(word) {
+  let v = 0;
+  for (let i = 0; i < word.length; i++) v += word.charCodeAt(i);
+  return v;
+}
+function makeTechnique(words, owner) {
+  const joined = words.join('');
+  const seed = words.reduce((sum, word) => sum + wordScore(word), owner === 'player' ? 17 : 43);
+  const type = seed % 4;
+  const move = MOVES[(seed + words.length * 3 + rand(MOVES.length)) % MOVES.length];
+  const palette = COLORS[(seed + rand(COLORS.length)) % COLORS.length];
+  const suffix = SUFFIXES[(seed + rand(SUFFIXES.length)) % SUFFIXES.length];
+  const longBonus = words.filter(w => w.length >= 4).length;
+  const wild = words.filter(w => ['殺戮','殲滅','終焉','煉獄','深淵','混沌','魑魅魍魎'].includes(w)).length;
+  const divine = words.filter(w => ['菩薩','慈悲','黎明','鳳凰','麒麟','天衣無縫','叡智'].includes(w)).length;
+  const risk = Math.max(0, longBonus + wild - divine);
+  const bias = move.bias + divine * 8 - wild * 5 - longBonus * 3 + rand(13) - 6;
+  const power = move.power + risk * 6 + Math.max(0, wild - divine) * 5 + rand(7);
+  return { owner, words, name: joined + suffix, type, move, palette, bias, power };
+}
+function oddsLabel(tech) {
+  if (!tech) return '--';
+  return Math.max(8, Math.min(92, 50 + tech.bias)) + '%';
+}
+function setTechniqueText(prefix, name, palette) {
+  techniqueEl.querySelector('.small').textContent = prefix;
+  techniqueEl.querySelector('.big').textContent = name;
+  techniqueEl.style.setProperty('--red', palette.primary);
+  techniqueEl.style.setProperty('--blue', palette.second);
+  techniqueEl.classList.remove('show');
+  void techniqueEl.offsetWidth;
+  techniqueEl.classList.add('show');
+}
+function showResult(text) {
+  resultEl.textContent = text;
+  resultEl.classList.remove('show');
+  void resultEl.offsetWidth;
+  resultEl.classList.add('show');
+}
+
+function newRound() {
+  if (state.player.hp <= 0 || state.enemy.hp <= 0) {
+    state.phase = 'done';
+    phaseEl.textContent = state.player.hp > state.enemy.hp ? '勝利' : '敗北';
+    statusEl.textContent = 'Rキーか再戦ボタンで再戦';
+    chosenEl.textContent = state.player.hp > state.enemy.hp ? 'YOU WIN' : 'YOU LOSE';
+    chipsEl.innerHTML = '<button data-reset="1">再戦</button>';
+    chipsEl.querySelector('button').addEventListener('click', resetGame);
+    return;
+  }
+  state.phase = 'select';
+  state.timer = 0;
+  state.offered = sample(WORDS, 6);
+  state.selected = [];
+  state.playerTech = null;
+  state.enemyTech = null;
+  state.winner = null;
+  state.palette = COLORS[rand(COLORS.length)];
+  state.move = MOVES[rand(MOVES.length)];
+  phaseEl.textContent = '選択';
+  statusEl.textContent = '熟語を3つ選べ。敵も同時に奥義を組んでいる。';
+  chosenEl.textContent = '---';
+  pOddsEl.textContent = '--';
+  ePowerEl.textContent = '--';
+  renderChips();
+}
+function resetGame() {
+  state.player.hp = 100;
+  state.enemy.hp = 100;
+  state.player.x = -2.6;
+  state.enemy.x = 2.6;
+  state.player.y = state.enemy.y = 0;
+  state.player.vx = state.enemy.vx = 0;
+  state.player.vy = state.enemy.vy = 0;
+  state.player.action = state.enemy.action = 'idle';
+  state.round = 1;
+  renderer.setClearColor(0xf8f1dc);
+  scene.background.setHex(0xf8f1dc);
+  showResult('開幕');
+  newRound();
+}
+function renderChips() {
+  chipsEl.innerHTML = '';
+  state.offered.forEach((word, index) => {
+    const btn = document.createElement('button');
+    btn.textContent = `${index + 1}. ${word}`;
+    btn.className = state.selected.includes(word) ? 'selected' : '';
+    btn.disabled = state.phase !== 'select' || (state.selected.length >= 3 && !state.selected.includes(word));
+    btn.addEventListener('click', () => chooseWord(word));
+    chipsEl.appendChild(btn);
+  });
+}
+function chooseWord(word) {
+  if (state.phase !== 'select') return;
+  if (state.selected.includes(word)) state.selected = state.selected.filter(w => w !== word);
+  else if (state.selected.length < 3) state.selected.push(word);
+  chosenEl.textContent = state.selected.length ? state.selected.join('') : '---';
+  const preview = state.selected.length ? makeTechnique(state.selected, 'player') : null;
+  pOddsEl.textContent = oddsLabel(preview);
+  if (state.selected.length === 3) resolveRound();
+  renderChips();
+}
+function resolveRound() {
+  state.phase = 'judge';
+  phaseEl.textContent = '判定';
+  state.playerTech = makeTechnique(state.selected, 'player');
+  state.enemyTech = makeTechnique(sample(WORDS, 3), 'enemy');
+  const relation = TYPE_BEATS[state.playerTech.type][state.enemyTech.type] * 16;
+  const pRoll = Math.random() * 100 + state.playerTech.bias + relation;
+  const eRoll = Math.random() * 100 + state.enemyTech.bias - relation;
+  state.winner = pRoll >= eRoll ? 'player' : 'enemy';
+  state.palette = state.winner === 'player' ? state.playerTech.palette : state.enemyTech.palette;
+  state.move = state.winner === 'player' ? state.playerTech.move : state.enemyTech.move;
+  renderer.setClearColor(state.palette.bg);
+  scene.background.setHex(state.palette.bg);
+  const pText = `${state.playerTech.name} / ${state.playerTech.move.name}`;
+  const eText = `${state.enemyTech.name} / ${state.enemyTech.move.name}`;
+  statusEl.textContent = `PLAYER ${pText}  VS  RIVAL ${eText}`;
+  pOddsEl.textContent = oddsLabel(state.playerTech);
+  ePowerEl.textContent = state.enemyTech.power;
+  showResult(state.winner === 'player' ? '押し勝ち' : '競り負け');
+  state.timer = 0;
+  setTimeout(startCinematic, 780);
+}
+function startCinematic() {
+  if (state.phase !== 'judge') return;
+  state.phase = 'cinematic';
+  phaseEl.textContent = '発動';
+  const tech = state.winner === 'player' ? state.playerTech : state.enemyTech;
+  setTechniqueText(state.winner === 'player' ? 'PLAYER 奥義' : 'RIVAL 奥義', tech.name, tech.palette);
+  const attacker = state.winner === 'player' ? state.player : state.enemy;
+  attacker.action = tech.move.action;
+  attacker.actionT = 0;
+  attacker.vy = 4.2 + Math.random() * 2.4;
+  attacker.vx = attacker.face * (5.4 + Math.random() * 3.2);
+  for (let i = 0; i < 18; i++) addEffect(tech.move.effect, attacker.x, attacker.y + 1.1, attacker.z, attacker.face, tech.palette, Math.random() * .28);
+}
+function finishAttack() {
+  const tech = state.winner === 'player' ? state.playerTech : state.enemyTech;
+  const defender = state.winner === 'player' ? state.enemy : state.player;
+  const damage = Math.max(6, Math.round(tech.power * (.82 + Math.random() * .36)));
+  defender.hp = Math.max(0, defender.hp - damage);
+  const attacker = state.winner === 'player' ? state.player : state.enemy;
+  defender.vx = attacker.face * (11.5 + Math.random() * 3.8);
+  defender.vy = 6.2 + Math.random() * 2.4;
+  defender.action = 'hit';
+  defender.actionT = 0;
+  defender.wallBounced = false;
+  attacker.vx = attacker.face * 2.4;
+  phaseEl.textContent = '吹飛';
+  state.shake = .7;
+  showResult(`${damage} DAMAGE`);
+  for (let i = 0; i < 28; i++) addEffect('impact', defender.x, defender.y + 1.25, defender.z, -defender.face, tech.palette, Math.random() * .24);
+  state.phase = 'recover';
+  state.timer = 0;
+}
+
+function addEffect(type, x, y, z, dir, palette, delay = 0) {
+  effects.push({
+    type, x, y, z, dir,
+    color: palette.primary,
+    second: palette.second,
+    dark: palette.dark,
+    life: -delay,
+    max: type === 'impact' ? .5 : .72 + Math.random() * .35,
+    rot: Math.random() * Math.PI * 2,
+    size: .7 + Math.random() * 1.1
+  });
+}
+function updateEffects(dt) {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i];
+    e.life += dt;
+    if (e.life > e.max) effects.splice(i, 1);
+  }
+}
+
+function updateFighter(f, dt) {
+  f.actionT += dt;
+  f.vy -= f.action === 'down' ? 0 : 15 * dt;
+  f.x += f.vx * dt;
+  f.y += f.vy * dt;
+  f.vx *= f.y > .05 ? .94 : .82;
+  if ((f.action === 'hit' || f.action === 'wall') && (f.x < -6.05 || f.x > 6.05) && Math.abs(f.vx) > 1.5) {
+    f.x = f.x < 0 ? -6.05 : 6.05;
+    f.vx *= -.34;
+    f.vy = Math.max(2.8, Math.abs(f.vy) * .45);
+    f.action = 'wall';
+    f.actionT = 0;
+    f.wallBounced = true;
+    state.shake = Math.max(state.shake, .9);
+    addEffect('quake', f.x, f.y + 1.0, f.z, -f.face, state.palette);
+    addEffect('nova', f.x, f.y + 1.1, f.z, -f.face, state.palette);
+  }
+  if (f.y < 0) {
+    f.y = 0;
+    f.vy = 0;
+    if ((f.action === 'hit' || f.action === 'wall') && f.actionT > .18) {
+      f.action = 'down';
+      f.actionT = 0;
+      f.vx *= .35;
+      addEffect('quake', f.x, .55, f.z, f.face, state.palette);
+    }
+  }
+  if (f.action === 'down' && f.actionT > 1.0) f.action = 'getup';
+  if (f.action === 'getup' && f.actionT > .9) f.action = 'idle';
+  f.x = Math.max(-6.1, Math.min(6.1, f.x));
+}
+function idleSpacing(dt) {
+  const p = state.player, e = state.enemy;
+  if (state.phase === 'select' || state.phase === 'judge') {
+    p.x += (-2.6 - p.x) * dt * 3.4;
+    e.x += (2.6 - e.x) * dt * 3.4;
+    p.z += (.35 - p.z) * dt * 4;
+    e.z += (-.35 - e.z) * dt * 4;
+    p.face = 1;
+    e.face = -1;
+  }
+}
+function poseFighter(parts, f, t, side) {
+  const run = Math.min(1, Math.abs(f.vx) / 6);
+  const bob = Math.sin(t * 8 + side) * .04;
+  const limb = Math.sin(t * 12 + side) * (.18 + run * .65);
+  parts.root.position.set(f.x, f.y + bob, f.z);
+  parts.root.rotation.y = f.face > 0 ? Math.PI * .5 : -Math.PI * .5;
+  parts.root.rotation.z = 0;
+  parts.body.rotation.z = Math.sin(t * 6 + side) * .05;
+  parts.head.rotation.z = Math.sin(t * 5 + side) * .035;
+  parts.lLeg.rotation.x = limb;
+  parts.rLeg.rotation.x = -limb;
+  parts.lArm.rotation.x = -limb * .9 - .12;
+  parts.rArm.rotation.x = limb * .9 + .12;
+  parts.lArm.rotation.z = Math.sin(t * 7 + side) * .12;
+  parts.rArm.rotation.z = -Math.sin(t * 7 + side) * .12;
+  if (f.action === 'lunge') {
+    const s = Math.sin(Math.min(1, f.actionT / .8) * Math.PI);
+    parts.body.rotation.z = -f.face * .38 * s;
+    parts.rArm.rotation.x = -1.9 * s;
+    parts.lLeg.rotation.x = .8 * s;
+  }
+  if (f.action === 'upper') {
+    parts.root.rotation.z = Math.sin(f.actionT * 10) * .24;
+    parts.rArm.rotation.x = -2.2;
+    parts.lArm.rotation.x = -1.35;
+    parts.rLeg.rotation.x = -.75;
+  }
+  if (f.action === 'afterimage' || f.action === 'rush') {
+    parts.root.rotation.y += f.actionT * f.face * (f.action === 'rush' ? 22 : 12);
+    parts.rArm.rotation.z = -f.face * 1.35;
+    parts.lArm.rotation.z = f.face * 1.18;
+    parts.lLeg.rotation.x = Math.sin(t * 35) * 1.1;
+    parts.rLeg.rotation.x = -Math.sin(t * 35) * 1.1;
+  }
+  if (f.action === 'drop' || f.action === 'meteor') {
+    parts.root.rotation.z = f.face * .48;
+    parts.rLeg.rotation.x = -1.65;
+    parts.lArm.rotation.x = -1.7;
+  }
+  if (f.action === 'blink') {
+    parts.body.rotation.z = Math.sin(f.actionT * 44) * .34;
+    parts.rArm.rotation.x = -1.6;
+    parts.head.rotation.z = Math.sin(f.actionT * 60) * .2;
+  }
+  if (f.action === 'wave') {
+    parts.lArm.rotation.z = f.face * 1.45;
+    parts.rArm.rotation.z = f.face * 1.24;
+    parts.body.rotation.z = f.face * .22;
+  }
+  if (f.action === 'palm') {
+    const s = Math.min(1, f.actionT / .55);
+    parts.rArm.rotation.x = -2.4 * Math.sin(s * Math.PI);
+    parts.lArm.rotation.z = f.face * .7;
+    parts.body.rotation.z = -f.face * .2;
+  }
+  if (f.action === 'heel') {
+    parts.rLeg.rotation.x = -2.25;
+    parts.lLeg.rotation.x = .55;
+    parts.body.rotation.z = f.face * .5;
+  }
+  if (f.action === 'cross') {
+    parts.rArm.rotation.z = -f.face * 1.45;
+    parts.lArm.rotation.z = f.face * 1.45;
+    parts.rArm.rotation.x = parts.lArm.rotation.x = -1.35;
+  }
+  if (f.action === 'breaker') {
+    parts.rArm.rotation.x = -2.7;
+    parts.lArm.rotation.x = -2.45;
+    parts.body.rotation.z = -f.face * .55;
+    parts.root.rotation.z = Math.sin(f.actionT * 18) * .18;
+  }
+  if (f.action === 'hit' || f.action === 'wall') {
+    parts.root.rotation.z = -f.face * (.45 + Math.sin(t * 20) * .16);
+    parts.head.rotation.z = Math.sin(t * 50) * .26;
+    parts.lArm.rotation.x = 1.5;
+    parts.rArm.rotation.x = -1.2;
+    parts.lLeg.rotation.x = -1.0;
+    parts.rLeg.rotation.x = .9;
+  }
+  if (f.action === 'down') {
+    parts.root.rotation.z = -f.face * 1.55;
+    parts.root.position.y = .28;
+    parts.lArm.rotation.x = 1.2;
+    parts.rArm.rotation.x = -1.3;
+    parts.lLeg.rotation.x = -1.2;
+    parts.rLeg.rotation.x = .95;
+  }
+  if (f.action === 'getup') {
+    const s = Math.min(1, f.actionT / .9);
+    parts.root.rotation.z = -f.face * (1.45 * (1 - s));
+    parts.root.position.y = .25 * (1 - s);
+    parts.lArm.rotation.x = -1.0 + s * .7;
+    parts.rArm.rotation.x = -1.2 + s * 1.1;
+  }
+}
+
+const fxCanvas = document.createElement('canvas');
+fxCanvas.width = W;
+fxCanvas.height = H;
+const fx = fxCanvas.getContext('2d');
+function screenPoint(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  return { x: (v.x * .5 + .5) * W, y: (-v.y * .5 + .5) * H };
+}
+function renderEffects2D() {
+  fx.clearRect(0, 0, W, H);
+  fx.lineCap = 'round';
+  fx.lineJoin = 'round';
+  for (const e of effects) {
+    if (e.life < 0) continue;
+    const p = screenPoint(e.x + Math.sin(e.life * 8 + e.rot) * .8, e.y + e.life * 2.2, e.z);
+    const k = Math.max(0, Math.min(1, e.life / e.max));
+    fx.save();
+    fx.translate(p.x, p.y);
+    fx.rotate(e.rot + e.dir * e.life * 6);
+    fx.globalAlpha = 1 - k;
+    fx.strokeStyle = e.dark;
+    fx.fillStyle = e.color;
+    fx.lineWidth = 4 + e.size * 2;
+    const s = 28 * e.size * (1 + k);
+    if (e.type === 'spiral') {
+      for (let i = 0; i < 3; i++) {
+        fx.beginPath();
+        for (let a = 0; a < 5.4; a += .28) {
+          const r = (a * 7 + i * 7) * (1 + k);
+          const x = Math.cos(a + i) * r;
+          const y = Math.sin(a + i) * r;
+          a ? fx.lineTo(x, y) : fx.moveTo(x, y);
+        }
+        fx.stroke();
+      }
+    } else if (e.type === 'wave') {
+      for (let i = -2; i <= 2; i++) {
+        fx.beginPath();
+        fx.moveTo(-s, i * 10);
+        fx.bezierCurveTo(-s * .3, -26 + i * 8, s * .4, 26 + i * 8, s * 1.4, i * 10);
+        fx.stroke();
+      }
+    } else if (e.type === 'pillar') {
+      for (let i = 0; i < 8; i++) {
+        fx.beginPath();
+        fx.moveTo(-30 + i * 9, s);
+        fx.lineTo(-10 + i * 6, -s * 1.8);
+        fx.stroke();
+      }
+    } else if (e.type === 'bolt') {
+      fx.beginPath();
+      fx.moveTo(-s, -s * .2);
+      fx.lineTo(-s * .15, -s * .35);
+      fx.lineTo(-s * .35, s * .2);
+      fx.lineTo(s * .7, -s * .05);
+      fx.lineTo(s * .05, s * .45);
+      fx.stroke();
+    } else if (e.type === 'rings') {
+      for (let i = 0; i < 5; i++) {
+        fx.beginPath();
+        fx.arc(0, 0, s * (.28 + i * .18 + k), 0, Math.PI * 2);
+        fx.stroke();
+      }
+    } else if (e.type === 'meteor') {
+      for (let i = 0; i < 8; i++) {
+        fx.beginPath();
+        fx.moveTo(-s * .3 + i * 8, -s * 1.9);
+        fx.lineTo(-s * 1.1 + i * 6, s * .9);
+        fx.stroke();
+      }
+      fx.beginPath();
+      fx.arc(0, 0, s * .42, 0, Math.PI * 2);
+      fx.fill();
+      fx.stroke();
+    } else if (e.type === 'quake') {
+      for (let i = -3; i <= 3; i++) {
+        fx.beginPath();
+        fx.moveTo(-s * 1.2, i * 9);
+        fx.lineTo(-s * .45, i * 9 + (i % 2 ? -12 : 12));
+        fx.lineTo(s * .25, i * 9 + (i % 2 ? 10 : -10));
+        fx.lineTo(s * 1.2, i * 9);
+        fx.stroke();
+      }
+    } else if (e.type === 'cross') {
+      fx.beginPath();
+      fx.moveTo(-s, -s);
+      fx.lineTo(s, s);
+      fx.moveTo(s, -s);
+      fx.lineTo(-s, s);
+      fx.stroke();
+      fx.lineWidth *= .55;
+      fx.strokeStyle = e.second;
+      fx.stroke();
+    } else if (e.type === 'saw') {
+      fx.beginPath();
+      for (let i = 0; i < 18; i++) {
+        const a = i / 18 * Math.PI * 2;
+        const r = s * (.45 + (i % 2) * .45);
+        i ? fx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : fx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      fx.closePath();
+      fx.fill();
+      fx.stroke();
+    } else if (e.type === 'nova') {
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2;
+        fx.beginPath();
+        fx.moveTo(Math.cos(a) * s * .2, Math.sin(a) * s * .2);
+        fx.lineTo(Math.cos(a) * s * 1.7, Math.sin(a) * s * 1.7);
+        fx.stroke();
+      }
+    } else {
+      for (let i = 0; i < 9; i++) {
+        const a = i * .7;
+        fx.beginPath();
+        fx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8);
+        fx.lineTo(Math.cos(a) * s * 1.4, Math.sin(a) * s * 1.4);
+        fx.stroke();
+      }
+      fx.beginPath();
+      for (let i = 0; i < 13; i++) {
+        const a = i / 13 * Math.PI * 2;
+        const r = s * (.7 + (i % 2) * .45);
+        i ? fx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : fx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      fx.closePath();
+      fx.fill();
+      fx.stroke();
+    }
+    fx.restore();
+  }
+}
+
+function cameraRig() {
+  const p = state.player, e = state.enemy;
+  const mid = (p.x + e.x) * .5;
+  let x = mid * .25, y = 4.8, z = 10.8, roll = 0;
+  if (state.phase === 'cinematic') {
+    const q = state.timer;
+    const m = state.move.camera;
+    const spin = q * Math.PI * 2;
+    const attacker = state.winner === 'player' ? p : e;
+    if (q < .62) {
+      x = attacker.x - attacker.face * (2.2 - q * 1.5);
+      y = 2.0 + Math.sin(q * 18) * .35;
+      z = 3.4 - q * 1.1;
+    }
+    if (m === 'chase') { x = mid + Math.sin(q * 9) * 1.4; y = 3.2 + Math.sin(q * 6) * 1.8; z = 8 - q * 2.2; }
+    if (m === 'orbit') { x = mid + Math.sin(spin * 1.5) * 5.2; y = 3.8 + Math.sin(spin) * 1.8; z = Math.cos(spin * 1.5) * 8.4; }
+    if (m === 'saw') { x = mid + (Math.random() - .5) * 2.2; y = 3.6 + Math.sin(q * 24) * .8; z = 8.2 + Math.cos(q * 28) * 1.4; }
+    if (m === 'crash') { x = mid + Math.sin(q * 18) * .6; y = 7.2 - q * 3.8; z = 9.4 - q * 4.2; }
+    if (m === 'snap') { x = mid + (q % .18 < .09 ? -4 : 4); y = 3.4 + Math.sin(q * 22); z = 7.2; }
+    if (m === 'wide') { x = mid + Math.sin(q * 4) * 2; y = 5.8; z = 13.8 - Math.sin(q * 7) * 2; }
+    if (m === 'macro') { x = attacker.x - attacker.face * (1.25 + Math.sin(q * 15) * .45); y = 1.7 + Math.sin(q * 11) * .35; z = 2.15; }
+    if (m === 'top') { x = mid + Math.sin(spin) * 2.3; y = 10.5 - q * 3.1; z = 3.2 + Math.cos(spin) * 2.2; }
+    if (m === 'low') { x = mid - attacker.face * 2.8; y = .95 + Math.sin(q * 19) * .22; z = 5.8 - Math.sin(q * 6) * 1.5; }
+    if (m === 'roll') { x = mid + Math.sin(spin * 2) * 4.5; y = 3.8 + Math.cos(spin * 1.4) * 1.2; z = 7.6 + Math.cos(spin * 2) * 2.2; roll = Math.sin(q * 10) * .22; }
+    if (m === 'tunnel') { x = mid + Math.sin(q * 30) * .7; y = 2.7 + Math.cos(q * 20) * .55; z = 11.5 - q * 4.7; }
+    if (m === 'handheld') { x = mid + (Math.random() - .5) * 4.0; y = 3.4 + (Math.random() - .5) * 1.6; z = 6.3 + (Math.random() - .5) * 2.2; }
+  }
+  const shake = state.shake > 0 ? (Math.random() - .5) * state.shake : 0;
+  state.shake = Math.max(0, state.shake - .035);
+  camera.position.set(x + shake, y + shake * .3, z);
+  camera.lookAt(mid, 1.28, 0);
+  camera.rotation.z += roll;
+}
+
+function makeNoise(w, h, scale) {
+  const gw = Math.ceil(w / scale) + 2, gh = Math.ceil(h / scale) + 2;
+  const g = new Float32Array(gw * gh);
+  for (let i = 0; i < g.length; i++) g[i] = Math.random() * 2 - 1;
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const gx = x / scale, gy = y / scale, ix = gx | 0, iy = gy | 0;
+      const fx = gx - ix, fy = gy - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      const gi = (cx, cy) => g[Math.min(cy, gh - 1) * gw + Math.min(cx, gw - 1)];
+      out[y * w + x] =
+        gi(ix, iy) * (1 - ux) * (1 - uy) + gi(ix + 1, iy) * ux * (1 - uy) +
+        gi(ix, iy + 1) * (1 - ux) * uy + gi(ix + 1, iy + 1) * ux * uy;
+    }
+  }
+  return out;
+}
+const nx1 = makeNoise(W, H, 32), ny1 = makeNoise(W, H, 32), nx2 = makeNoise(W, H, 8), ny2 = makeNoise(W, H, 8);
+const dispX = new Float32Array(W * H), dispY = new Float32Array(W * H);
+for (let i = 0; i < W * H; i++) { dispX[i] = nx1[i] * 2.1 + nx2[i] * 1.1; dispY[i] = ny1[i] * 2.1 + ny2[i] * 1.1; }
+const edgeBuf = new Uint8Array(W * H);
+const outPixels = new Uint8ClampedArray(W * H * 4);
+function gray(data, x, y) {
+  if (x < 0 || x >= W || y < 0 || y >= H) return 245;
+  const i = (y * W + x) * 4;
+  return data[i] * .3 + data[i + 1] * .59 + data[i + 2] * .11;
+}
+function hetaUmaFilter(src) {
+  for (let i = 0; i < outPixels.length; i += 4) {
+    outPixels[i] = outPixels[i + 1] = outPixels[i + 2] = 255;
+    outPixels[i + 3] = 255;
+  }
+  edgeBuf.fill(0);
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const gx = -gray(src,x-1,y-1)+gray(src,x+1,y-1)-2*gray(src,x-1,y)+2*gray(src,x+1,y)-gray(src,x-1,y+1)+gray(src,x+1,y+1);
+      const gy = -gray(src,x-1,y-1)-2*gray(src,x,y-1)-gray(src,x+1,y-1)+gray(src,x-1,y+1)+2*gray(src,x,y+1)+gray(src,x+1,y+1);
+      edgeBuf[y * W + x] = Math.sqrt(gx * gx + gy * gy) > 22 ? 255 : 0;
+    }
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (!edgeBuf[y * W + x]) {
+        outPixels[i] = Math.min(Math.round(src[i] / 44) * 44, 255);
+        outPixels[i + 1] = Math.min(Math.round(src[i + 1] / 44) * 44, 255);
+        outPixels[i + 2] = Math.min(Math.round(src[i + 2] / 44) * 44, 255);
+        outPixels[i + 3] = 255;
+      }
+    }
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!edgeBuf[y * W + x]) continue;
+      const n = y * W + x;
+      const dx = Math.round(dispX[n] + Math.sin((x + performance.now() * .04) * .03) * .8);
+      const dy = Math.round(dispY[n]);
+      const thick = 1 + (Math.random() < .2 ? 1 : 0);
+      for (let ky = -thick; ky <= thick; ky++) {
+        for (let kx = -thick; kx <= thick; kx++) {
+          if (kx * kx + ky * ky > (thick + .6) * (thick + .6) || Math.random() < .055) continue;
+          const px = x + kx + dx, py = y + ky + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          const oi = (py * W + px) * 4;
+          const shade = Math.floor(Math.random() * 28);
+          outPixels[oi] = shade;
+          outPixels[oi + 1] = shade;
+          outPixels[oi + 2] = shade + Math.floor(Math.random() * 16);
+          outPixels[oi + 3] = 255;
+        }
+      }
+    }
+  }
+  return new ImageData(outPixels, W, H);
+}
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'r') resetGame();
+  if (/^[1-6]$/.test(k)) {
+    const idx = Number(k) - 1;
+    if (state.offered[idx]) chooseWord(state.offered[idx]);
+  }
+});
+canvas.addEventListener('click', () => {
+  if (state.phase === 'done') resetGame();
+});
+
+let last = performance.now();
+let lastFilter = 0;
+let cached = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.033, (now - last) / 1000);
+  last = now;
+  state.timer += dt;
+  idleSpacing(dt);
+  updateFighter(state.player, dt);
+  updateFighter(state.enemy, dt);
+  if (state.phase === 'cinematic') {
+    const attacker = state.winner === 'player' ? state.player : state.enemy;
+    const target = state.winner === 'player' ? state.enemy : state.player;
+    attacker.face = state.winner === 'player' ? 1 : -1;
+    target.face = -attacker.face;
+    if (Math.random() < .55) addEffect(state.move.effect, attacker.x, attacker.y + 1.1, attacker.z, attacker.face, state.palette);
+    if (state.move.action === 'blink' && Math.random() < .2) attacker.x = (Math.random() < .5 ? -1 : 1) * (1.2 + Math.random() * 2.6);
+    if (state.timer > 1.85) finishAttack();
+  }
+  if (state.phase === 'recover' && state.timer > 2.7) {
+    state.round += 1;
+    state.player.action = state.enemy.action = 'idle';
+    newRound();
+  }
+  updateEffects(dt);
+  poseFighter(playerMesh, state.player, now / 1000, 0);
+  poseFighter(enemyMesh, state.enemy, now / 1000, 3);
+  pShadow.position.set(state.player.x, .01, state.player.z);
+  eShadow.position.set(state.enemy.x, .012, state.enemy.z);
+  cameraRig();
+  renderer.render(scene, camera);
+  ctx.drawImage(renderer.domElement, 0, 0);
+  renderEffects2D();
+  ctx.drawImage(fxCanvas, 0, 0);
+  if (now - lastFilter > 58) {
+    lastFilter = now;
+    cached = hetaUmaFilter(ctx.getImageData(0, 0, W, H).data);
+  }
+  if (cached) ctx.putImageData(cached, 0, 0);
+  pHpEl.style.transform = `scaleX(${state.player.hp / 100})`;
+  eHpEl.style.transform = `scaleX(${state.enemy.hp / 100})`;
+}
+resetGame();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

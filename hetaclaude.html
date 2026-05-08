@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>奥義コマンドバトル</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; touch-action:none; }
+body {
+  background:#060609;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:100vh;
+  font-family:'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif;
+  user-select:none; overflow:hidden;
+}
+#c { display:block; image-rendering:pixelated; cursor:pointer; }
+
+#wordArea {
+  width:100%; max-width:480px;
+  display:grid; grid-template-columns:repeat(3,1fr);
+  gap:5px; padding:5px 8px 3px;
+  transition: opacity 0.25s;
+}
+.wCard {
+  background:linear-gradient(150deg,#0e0e1e,#131328);
+  border:1.5px solid rgba(80,100,200,0.4);
+  border-radius:9px; padding:10px 4px 8px;
+  text-align:center; cursor:pointer; position:relative;
+  -webkit-tap-highlight-color:transparent;
+  transition:border-color .12s, background .12s, transform .1s;
+}
+.wCard:active { transform:scale(0.92); }
+.wCard.sel {
+  border-color:#ffd700;
+  background:linear-gradient(150deg,#1e1400,#2a1e00);
+  box-shadow:0 0 10px rgba(255,215,0,0.3);
+}
+.wCard.dim { opacity:0.3; pointer-events:none; }
+.wCard .kj { font-size:17px; color:#e8e8f0; letter-spacing:0.06em; line-height:1.3; font-weight:bold; }
+.wCard .rd { font-size:8px; color:#5566aa; margin-top:3px; font-family:monospace; }
+.wCard .typeTag { font-size:8px; position:absolute; top:3px; left:5px; }
+.wCard .num { position:absolute; top:3px; right:5px; font-size:12px; color:#ffd700; font-family:monospace; font-weight:bold; }
+
+#selBar {
+  text-align:center; color:#aaa; font-size:11px;
+  padding:3px 0 1px; min-height:18px; letter-spacing:0.1em; font-family:monospace;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="selBar">◇ ◇ ◇ を選択せよ</div>
+<div id="wordArea"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  WORD DATABASE  type: A=攻 S=速 D=闇 L=霊 V=虚
+// ═══════════════════════════════════════════════════════════
+const DB = [
+  {k:'超絶',r:'ちょうぜつ',t:'A',p:38},{k:'隼轟',r:'しゅんごう',t:'S',p:35},{k:'獰猛',r:'どうもう',t:'A',p:33},
+  {k:'慟哭',r:'どうこく',t:'D',p:30},{k:'泡沫',r:'うたかた',t:'L',p:22},{k:'涅槃',r:'ねはん',t:'L',p:32},
+  {k:'朧月',r:'おぼろづき',t:'L',p:26},{k:'隻眼',r:'せきがん',t:'V',p:28},{k:'開闢',r:'かいびゃく',t:'A',p:44},
+  {k:'黎明',r:'れいめい',t:'V',p:28},{k:'月虹',r:'げっこう',t:'L',p:27},{k:'霹靂',r:'へきれき',t:'S',p:36},
+  {k:'麒麟',r:'きりん',t:'L',p:34},{k:'驟雨',r:'しゅうう',t:'S',p:30},{k:'混沌',r:'こんとん',t:'V',p:35},
+  {k:'彗星',r:'すいせい',t:'S',p:33},{k:'日蝕',r:'にっしょく',t:'V',p:36},{k:'傀儡',r:'くぐつ',t:'D',p:28},
+  {k:'咆哮',r:'ほうこう',t:'A',p:32},{k:'狡猾',r:'こうかつ',t:'S',p:26},{k:'鳳凰',r:'ほうおう',t:'L',p:38},
+  {k:'森羅万象',r:'しんらばんしょう',t:'V',p:50},{k:'魑魅魍魎',r:'ちみもうりょう',t:'D',p:48},
+  {k:'風林火山',r:'ふうりんかざん',t:'A',p:46},{k:'輪廻転生',r:'りんねてんせい',t:'L',p:44},
+  {k:'国士無双',r:'こくしむそう',t:'V',p:45},{k:'天衣無縫',r:'てんいむほう',t:'L',p:42},
+  {k:'幻影',r:'げんえい',t:'D',p:30},{k:'虚無',r:'きょむ',t:'V',p:36},{k:'火影',r:'ほかげ',t:'A',p:28},
+  {k:'菩薩',r:'ぼさつ',t:'L',p:30},{k:'漆黒',r:'しっこく',t:'D',p:28},{k:'終焉',r:'しゅうえん',t:'V',p:40},
+  {k:'深淵',r:'しんえん',t:'D',p:38},{k:'審判',r:'しんぱん',t:'V',p:32},{k:'刹那',r:'せつな',t:'S',p:30},
+  {k:'殺戮',r:'さつりく',t:'A',p:40},{k:'紅蓮',r:'ぐれん',t:'A',p:35},{k:'煉獄',r:'れんごく',t:'A',p:38},
+  {k:'穢土',r:'えど',t:'D',p:28},{k:'慈悲',r:'じひ',t:'L',p:28},{k:'久遠',r:'くおん',t:'L',p:32},
+  {k:'復讐',r:'ふくしゅう',t:'V',p:34},{k:'陽炎',r:'かげろう',t:'S',p:28},{k:'蒼穹',r:'そうきゅう',t:'S',p:30},
+  {k:'十六夜',r:'いざよい',t:'L',p:28},{k:'真紅',r:'しんく',t:'A',p:30},{k:'那由多',r:'なゆた',t:'V',p:36},
+  {k:'白夜',r:'びゃくや',t:'L',p:28},{k:'極夜',r:'きょくや',t:'D',p:32},{k:'緋天',r:'ひてん',t:'A',p:32},
+  {k:'宵闇',r:'よいやみ',t:'D',p:28},{k:'剛毅',r:'ごうき',t:'A',p:30},{k:'無双',r:'むそう',t:'A',p:36},
+  {k:'恍惚',r:'こうこつ',t:'L',p:24},{k:'懺悔',r:'ざんげ',t:'V',p:28},{k:'殲滅',r:'せんめつ',t:'A',p:42},
+  {k:'不知火',r:'しらぬい',t:'S',p:34},{k:'閃光',r:'せんこう',t:'S',p:32},{k:'朱雀',r:'すざく',t:'A',p:36},
+  {k:'玄武',r:'げんぶ',t:'D',p:34},{k:'白虎',r:'びゃっこ',t:'S',p:34},{k:'青竜',r:'せいりゅう',t:'L',p:34},
+  {k:'怒涛',r:'どとう',t:'A',p:32},{k:'紺碧',r:'こんぺき',t:'S',p:28},{k:'火焔',r:'かえん',t:'A',p:30},
+  {k:'輪廻',r:'りんね',t:'L',p:28},{k:'叡智',r:'えいち',t:'L',p:32},{k:'魔眼',r:'まがん',t:'D',p:36},
+  {k:'冥府',r:'めいふ',t:'D',p:36},{k:'獄',r:'ごく',t:'D',p:20},{k:'撃',r:'げき',t:'A',p:18},
+  {k:'斬',r:'ざん',t:'A',p:18},{k:'波',r:'は',t:'S',p:16},{k:'深淵',r:'しんえん',t:'D',p:38},
+  {k:'空蝉',r:'うつせみ',t:'S',p:26},{k:'厭世',r:'えんせい',t:'D',p:24},{k:'傀儡',r:'くぐつ',t:'D',p:28},
+  {k:'齟齬',r:'そご',t:'V',p:22},{k:'喇嘛',r:'らま',t:'L',p:20},{k:'使徒',r:'しと',t:'L',p:28},
+  {k:'殺戮',r:'さつりく',t:'A',p:40},{k:'菩薩',r:'ぼさつ',t:'L',p:30},
+];
+// Unique by kanji
+const WORDS = [...new Map(DB.map(w => [w.k, w])).values()];
+
+// Type advantage: wins[type] = array of types it beats
+const WINS = { A:['S'], S:['D'], D:['L'], L:['V'], V:['A'] };
+const TYPE_COLOR = { A:'#ff4400', S:'#00ddff', D:'#aa00ff', L:'#ffffaa', V:'#ff00ff' };
+const TYPE_NAME  = { A:'攻', S:'速', D:'闇', L:'霊', V:'虚' };
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS & THREE.JS
+// ═══════════════════════════════════════════════════════════
+const W = 480, H = 280;
+const canvas = document.getElementById('c');
+canvas.width = W; canvas.height = H;
+const scl = Math.min(window.innerWidth/W, (window.innerHeight*0.65)/H, 2);
+canvas.style.width  = Math.floor(W*scl)+'px';
+canvas.style.height = Math.floor(H*scl)+'px';
+const ctx = canvas.getContext('2d', {willReadFrequently:true});
+
+const renderer = new THREE.WebGLRenderer({antialias:false, preserveDrawingBuffer:true});
+renderer.setSize(W, H);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf8f2e0);
+
+const VH = 3.8, ASP = W/H;
+const cam = new THREE.OrthographicCamera(-VH*ASP,-VH*ASP,VH,-VH,0.1,100);
+cam.position.set(0,2,14); cam.lookAt(0,1.8,0);
+
+const camS = {x:0, y:2.0, zoom:1.0, shX:0, shY:0};
+function setCam(x,y,z){ camS.x=x; camS.y=y; camS.zoom=z; }
+
+// Lights
+scene.add(new THREE.AmbientLight(0xffffff,0.88));
+const dl = new THREE.DirectionalLight(0xffffff,0.5); dl.position.set(3,8,6); scene.add(dl);
+
+// Arena
+const mk3 = (w,h,d,col,x,y,z) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:col,flatShading:true}));
+  m.position.set(x,y,z); scene.add(m); return m;
+};
+mk3(16,0.2,4, 0xdcc88a, 0,-0.1,0);
+mk3(16,8,0.4, 0xc0d0e8, 0,3.5,-2);
+mk3(16,0.15,4, 0xc8b870, 0,0,0);
+for(let i=-4.5;i<=4.5;i+=1.4){ const h2=0.5+Math.abs(Math.sin(i*1.8))*0.4; mk3(1.1,h2,0.35,0x8a96b8,i,3+h2/2,-1.9); }
+mk3(0.4,2.8,0.4,0xd4b060,-5.2,1.4,-1.2); mk3(0.4,2.8,0.4,0xd4b060,5.2,1.4,-1.2);
+mk3(3.8,0.55,0.1,0xcc2222,0,3.3,-1.75); mk3(3.4,0.28,0.08,0xff6622,0,3.3,-1.73);
+
+// ═══════════════════════════════════════════════════════════
+//  FIGHTER CLASS (simplified)
+// ═══════════════════════════════════════════════════════════
+class Fighter {
+  constructor(isP, sx, col, acc) {
+    this.isP=isP; this.sx=sx; this.x=sx; this.y=0; this.facing=isP?1:-1;
+    this.hp=120; this.maxHp=120;
+    this.g = new THREE.Group();
+    this.build(col,acc); scene.add(this.g);
+  }
+  build(col,acc) {
+    const mat=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true});
+    const mesh=(geo,c,x,y,z,parent=this.g)=>{const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);parent.add(m);return m;};
+    this.torso=mesh(new THREE.BoxGeometry(0.50,0.66,0.32),col,0,1.05,0);
+    mesh(new THREE.BoxGeometry(0.52,0.12,0.34),acc,0,0.80,0);
+    this.head=mesh(new THREE.SphereGeometry(0.26,5,4),0xf0c080,0,1.72,0);
+    mesh(new THREE.BoxGeometry(0.52,0.10,0.34),acc,0,1.86,0);
+    [-.08,.08].forEach(ex=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.04,4,3),mat(0x111111));e.position.set(ex,1.74,0.22);this.g.add(e);});
+    this.apR=new THREE.Group(); this.apR.position.set(0.33,1.36,0); this.g.add(this.apR);
+    mesh(new THREE.BoxGeometry(0.16,0.38,0.16),col,0,-0.19,0,this.apR);
+    this.fpR=new THREE.Group(); this.fpR.position.set(0,-0.38,0); this.apR.add(this.fpR);
+    mesh(new THREE.BoxGeometry(0.14,0.32,0.14),0xf0c080,0,-0.16,0,this.fpR);
+    mesh(new THREE.SphereGeometry(0.09,4,3),0xf0c080,0,-0.32,0,this.fpR);
+    this.apL=new THREE.Group(); this.apL.position.set(-0.33,1.36,0); this.g.add(this.apL);
+    mesh(new THREE.BoxGeometry(0.16,0.38,0.16),col,0,-0.19,0,this.apL);
+    this.fpL=new THREE.Group(); this.fpL.position.set(0,-0.38,0); this.apL.add(this.fpL);
+    mesh(new THREE.BoxGeometry(0.14,0.32,0.14),0xf0c080,0,-0.16,0,this.fpL);
+    mesh(new THREE.SphereGeometry(0.09,4,3),0xf0c080,0,-0.32,0,this.fpL);
+    this.lpR=new THREE.Group(); this.lpR.position.set(0.14,0.72,0); this.g.add(this.lpR);
+    mesh(new THREE.BoxGeometry(0.21,0.60,0.21),col,0,-0.30,0,this.lpR);
+    mesh(new THREE.BoxGeometry(0.25,0.12,0.30),0x111111,0.02,-0.60,0.04,this.lpR);
+    this.lpL=new THREE.Group(); this.lpL.position.set(-0.14,0.72,0); this.g.add(this.lpL);
+    mesh(new THREE.BoxGeometry(0.21,0.60,0.21),col,0,-0.30,0,this.lpL);
+    mesh(new THREE.BoxGeometry(0.25,0.12,0.30),0x111111,0.02,-0.60,0.04,this.lpL);
+  }
+  idle(t) {
+    const b=Math.sin(t*2.6)*0.014;
+    this.torso.position.y=1.05+b; this.head.position.y=1.72+b;
+    this.apR.rotation.z=0.20; this.apL.rotation.z=0.20;
+    this.lpR.rotation.z=0; this.lpL.rotation.z=0;
+    this.fpR.rotation.z=0; this.fpL.rotation.z=0;
+    this.g.rotation.z=0;
+  }
+  attack(phase) { // phase 0..1
+    const e=Math.min(phase*4,1); const r=Math.max(0,1-phase*2);
+    this.apR.rotation.z=Math.PI*0.55*e;
+    this.fpR.rotation.z=-0.4*e;
+    this.apL.rotation.z=0.5*r+0.1;
+    this.lpR.rotation.z=0.2*e; this.lpL.rotation.z=-0.1;
+  }
+  hurt(phase) {
+    this.apR.rotation.z=-0.7*(1-phase); this.apL.rotation.z=-0.7*(1-phase);
+    this.torso.position.y=1.05-0.08*(1-phase);
+    this.head.position.y=1.72-0.06*(1-phase)+Math.sin(phase*18)*0.06*(1-phase);
+  }
+  ko(t) {
+    const f=Math.min(t*1.8,1);
+    this.g.rotation.z=-f*Math.PI/2;
+    this.apR.rotation.z=-0.8; this.apL.rotation.z=0.8;
+  }
+  sync() {
+    this.g.position.set(this.x,this.y,0);
+    this.g.scale.x=this.facing;
+  }
+}
+
+let P = new Fighter(true,-2.2, 0x2255cc, 0x55aaff);
+let C = new Fighter(false,2.2, 0xcc2222, 0xff5544);
+
+// ═══════════════════════════════════════════════════════════
+//  KEYFRAME INTERPOLATION
+// ═══════════════════════════════════════════════════════════
+const lerp=(a,b,t)=>a+(b-a)*t;
+const easeOut=t=>1-(1-t)*(1-t);
+const easeIn=t=>t*t;
+const eIO=t=>t<.5?2*t*t:1-(-2*t+2)**2/2;
+function kf(frames,t) {
+  if(t<=frames[0][0]) return frames[0][1];
+  if(t>=frames[frames.length-1][0]) return frames[frames.length-1][1];
+  for(let i=1;i<frames.length;i++){
+    if(t<=frames[i][0]){
+      const [t0,v0]=frames[i-1],[t1,v1]=frames[i];
+      return lerp(v0,v1,(t-t0)/(t1-t0));
+    }
+  }
+  return frames[frames.length-1][1];
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ATTACK PATTERNS  (5 patterns, type-keyed)
+// ═══════════════════════════════════════════════════════════
+const PATS = {
+  // BERSERK ─ type A wins (dash barrage)
+  A: {
+    dur:2.0, col:'#ff4400', tcol:0xff4400, name:'BERSERK',
+    atkX:(t,sx,dx,f)=>kf([[0,sx],[.25,sx-f*1.8],[.55,dx+f*.3],[.75,dx+f*.25],[.88,dx-f*1.1],[1.18,dx+f*.2],[1.42,dx+f*.15],[2,sx]],t),
+    atkY:(t)=>kf([[0,0],[1.4,.08],[2,0]],t),
+    defX:(t,dx,f)=>dx+kf([[0,0],[.58,0],[.62,f*.4],[.88,.0],[1.0,0],[1.44,f*.6],[1.6,f*2.0],[2,f*.6]],t),
+    defY:(t)=>0,
+    camX:(t,f)=>kf([[0,0],[.3,f*-.4],[.58,f*1.6],[.9,f*1.4],[1.1,f*.4],[1.22,f*2.2],[1.6,f*2],[2,0]],t),
+    camY:(t)=>kf([[0,2],[.4,1.8],[1.6,1.6],[2,2]],t),
+    camZ:(t)=>kf([[0,1],[.3,.94],[.6,.84],[1.2,.78],[2,1]],t),
+    hits:[{t:.58,n:18,big:false},{t:1.44,n:30,big:true}],
+    shakes:[{t:.58,v:.12},{t:1.44,v:.25}],
+  },
+  // PHANTOM ─ type S wins (teleport strike)
+  S: {
+    dur:1.8, col:'#00ffdd', tcol:0x00ccbb, name:'PHANTOM',
+    atkX:(t,sx,dx,f)=>kf([[0,sx],[.55,sx],[.56,dx+f*.2],[1.6,dx+f*.15],[1.8,sx]],t),
+    atkY:(t)=>kf([[0,0],[.54,0],[.56,.5],[.60,0],[1.8,0]],t),
+    defX:(t,dx,f)=>dx+kf([[0,0],[.57,0],[.62,f*.6],[1.0,f*2.2],[1.5,f*1.0],[1.8,0]],t),
+    defY:(t)=>0,
+    camX:(t,f)=>kf([[0,0],[.5,f*.8],[.56,f*2.8],[1.1,f*2.5],[1.8,0]],t),
+    camY:(t)=>kf([[0,2],[.5,2.5],[.56,1.5],[1.0,2],[1.8,2]],t),
+    camZ:(t)=>kf([[0,1],[.5,.95],[.56,.65],[1.0,.72],[1.8,1]],t),
+    hits:[{t:.57,n:28,big:true}],
+    shakes:[{t:.57,v:.22}],
+  },
+  // VOID ─ type D wins (dark emergence)
+  D: {
+    dur:2.2, col:'#aa00ff', tcol:0xaa00ff, name:'VOID',
+    atkX:(t,sx,dx,f)=>kf([[0,sx],[.9,sx],[.92,dx+f*.05],[1.9,dx+f*.05],[2.2,sx]],t),
+    atkY:(t)=>kf([[0,0],[2.2,0]],t),
+    defX:(t,dx,f)=>dx+kf([[0,0],[.93,0],[1.0,f*.8],[1.3,f*2.5],[1.9,f*1.2],[2.2,0]],t),
+    defY:(t)=>0,
+    camX:(t,f)=>kf([[0,0],[.8,f*.8],[.92,f*1.6],[2,f*.5],[2.2,0]],t),
+    camY:(t)=>kf([[0,2],[.9,2],[.93,1.9],[2.2,2]],t),
+    camZ:(t)=>kf([[0,1],[.7,.98],[.92,.60],[1.6,.65],[2.2,1]],t),
+    hits:[{t:.93,n:35,big:true}],
+    shakes:[{t:.93,v:.30},{t:1.1,v:.12}],
+    darken:true,
+  },
+  // HEAVEN ─ type L wins (aerial slam)
+  L: {
+    dur:2.2, col:'#ffffaa', tcol:0xffeeaa, name:'HEAVEN',
+    atkX:(t,sx,dx,f)=>kf([[0,sx],[.45,dx+f*.5],[.82,dx+f*.4],[2.2,sx]],t),
+    atkY:(t)=>kf([[0,0],[.35,4.2],[.65,4.8],[.72,-0.15],[.82,.05],[1,0],[2.2,0]],t),
+    defX:(t,dx,f)=>dx+kf([[0,0],[.75,0],[.80,f*.6],[1.2,f*2],[2.2,f*.3]],t),
+    defY:(t)=>0,
+    camX:(t,f)=>kf([[0,0],[.4,f*.4],[.8,f*.4],[2.2,0]],t),
+    camY:(t)=>kf([[0,2],[.35,3.8],[.72,2.8],[.82,1.5],[1.2,2],[2.2,2]],t),
+    camZ:(t)=>kf([[0,1],[.35,.88],[.72,.76],[.82,.80],[2.2,1]],t),
+    hits:[{t:.73,n:38,big:true}],
+    shakes:[{t:.73,v:.32},{t:.9,v:.14}],
+  },
+  // CHAOS ─ type V wins (reality glitch blitz)
+  V: {
+    dur:2.4, col:'#ff00ff', tcol:0xff00ff, name:'CHAOS',
+    atkX:(t,sx,dx,f)=>kf([[0,sx],[.28,sx+f*.6],[.29,dx+f*1.6],[.30,sx-f*.4],[.48,dx-f*.2],[.60,dx+f*.6],[.80,dx-f*.8],[.92,dx+f*.3],[1.05,dx+f*.2],[2.4,sx]],t),
+    atkY:(t)=>kf([[0,0],[.28,.2],[.29,1.3],[.30,.1],[.60,.9],[.92,0],[2.4,0]],t),
+    defX:(t,dx,f)=>dx+kf([[0,0],[.7,0],[.75,f*.9],[1.1,f*2.3],[1.8,f*1.1],[2.4,0]],t),
+    defY:(t)=>0,
+    camX:(t,f)=>kf([[0,0],[.28,f*2.2],[.30,f*-1.2],[.62,f*1.8],[.80,f*-.6],[1.05,f*2.4],[2.4,0]],t),
+    camY:(t)=>kf([[0,2],[.28,1.5],[.50,3.2],[.82,2],[2.4,2]],t),
+    camZ:(t)=>kf([[0,1],[.22,.94],[.30,.70],[.65,.78],[1.1,.74],[2.4,1]],t),
+    hits:[{t:.50,n:18,big:false},{t:.78,n:22,big:false},{t:1.06,n:32,big:true}],
+    shakes:[{t:.50,v:.08},{t:.78,v:.12},{t:1.06,v:.26}],
+  },
+};
+
+// ═══════════════════════════════════════════════════════════
+//  HETAUMA FILTER
+// ═══════════════════════════════════════════════════════════
+function mkNoise(w,h,sc) {
+  const gw=Math.ceil(w/sc)+2,gh=Math.ceil(h/sc)+2;
+  const g=new Float32Array(gw*gh); for(let i=0;i<g.length;i++) g[i]=Math.random()*2-1;
+  const out=new Float32Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const gx=x/sc,gy=y/sc,ix=gx|0,iy=gy|0,fx=gx-ix,fy=gy-iy;
+    const ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+    const gi=(cx,cy)=>g[Math.min(cy,gh-1)*gw+Math.min(cx,gw-1)];
+    out[y*w+x]=gi(ix,iy)*(1-ux)*(1-uy)+gi(ix+1,iy)*ux*(1-uy)+gi(ix,iy+1)*(1-ux)*uy+gi(ix+1,iy+1)*ux*uy;
+  }
+  return out;
+}
+const nx1=mkNoise(W,H,28),ny1=mkNoise(W,H,28),nx2=mkNoise(W,H,7),ny2=mkNoise(W,H,7);
+const dpX=new Float32Array(W*H),dpY=new Float32Array(W*H);
+for(let i=0;i<W*H;i++){dpX[i]=nx1[i]*2.6+nx2[i]*1.3;dpY[i]=ny1[i]*2.6+ny2[i]*1.3;}
+const ebuf=new Uint8Array(W*H),opx=new Uint8ClampedArray(W*H*4);
+function gGray(d,x,y){if(x<0||x>=W||y<0||y>=H)return 245;const i=(y*W+x)*4;return d[i]*.3+d[i+1]*.59+d[i+2]*.11;}
+function hetaFilter(src){
+  for(let i=0;i<opx.length;i+=4){opx[i]=opx[i+1]=opx[i+2]=255;opx[i+3]=255;}
+  ebuf.fill(0);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+    const gx=-gGray(src,x-1,y-1)+gGray(src,x+1,y-1)-2*gGray(src,x-1,y)+2*gGray(src,x+1,y)-gGray(src,x-1,y+1)+gGray(src,x+1,y+1);
+    const gy=-gGray(src,x-1,y-1)-2*gGray(src,x,y-1)-gGray(src,x+1,y-1)+gGray(src,x-1,y+1)+2*gGray(src,x,y+1)+gGray(src,x+1,y+1);
+    if(Math.sqrt(gx*gx+gy*gy)>16) ebuf[y*W+x]=255;
+  }
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const si=(y*W+x)*4;
+    if(!ebuf[y*W+x]){opx[si]=Math.min(Math.round(src[si]/48)*48,255);opx[si+1]=Math.min(Math.round(src[si+1]/48)*48,255);opx[si+2]=Math.min(Math.round(src[si+2]/48)*48,255);opx[si+3]=255;}
+  }
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    if(!ebuf[y*W+x]) continue;
+    const ni=y*W+x,dx2=Math.round(dpX[ni]),dy2=Math.round(dpY[ni]),th=2+(Math.random()<.18?1:0);
+    for(let ky=-th;ky<=th;ky++) for(let kx=-th;kx<=th;kx++){
+      if(kx*kx+ky*ky>(th+.6)*(th+.6)||Math.random()<.07) continue;
+      const nx_=x+kx+dx2,ny_=y+ky+dy2;
+      if(nx_<0||nx_>=W||ny_<0||ny_>=H) continue;
+      const oi=(ny_*W+nx_)*4,sh=Math.floor(Math.random()*30);
+      opx[oi]=sh;opx[oi+1]=sh;opx[oi+2]=sh+Math.floor(Math.random()*20);opx[oi+3]=255;
+    }
+  }
+  return new ImageData(opx,W,H);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PARTICLES (2D canvas)
+// ═══════════════════════════════════════════════════════════
+const parts=[];
+function w2s(wx,wy){
+  return {
+    x:(wx-camS.x)/(VH*ASP*camS.zoom)*W/2+W/2,
+    y:-(wy-camS.y)/(VH*camS.zoom)*H/2+H/2
+  };
+}
+function spawnHit(wx,wy,col,n,big){
+  const {x,y}=w2s(wx,wy);
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=(big?3:2)+Math.random()*4;
+    parts.push({x,y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-2,
+      life:0.4+Math.random()*0.3, maxLife:0.7,
+      r:big?3+Math.random()*4:1+Math.random()*3,
+      col, alpha:1});
+  }
+  // Big flash
+  if(big) parts.push({x,y,vx:0,vy:0,life:0.18,maxLife:0.18,r:W*0.35,col,alpha:0.45,flash:true});
+}
+function updateParts(dt){
+  ctx.save();
+  for(const p of parts){
+    p.life-=dt; p.x+=p.vx; p.y+=p.vy; p.vy+=0.08;
+    const a=Math.max(0,p.life/p.maxLife);
+    ctx.globalAlpha=p.alpha*a;
+    if(p.flash){
+      ctx.fillStyle=p.col;
+      ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2);
+    } else {
+      ctx.fillStyle=p.col;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1; ctx.restore();
+  // Remove dead
+  for(let i=parts.length-1;i>=0;i--) if(parts[i].life<=0) parts.splice(i,1);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GAME STATE
+// ═══════════════════════════════════════════════════════════
+let dealWords=[], pSel=[], cSel=[];
+let state='deal'; // deal|select|cpuThink|reveal|battle|result|gameover
+let stT=0, battleT=0, battlePat=null, battleWinner='', revPhase=0;
+let pHp=120, cHp=120, rounds=0;
+let damageNum=null; // {v, x, y, t}
+let flickerT=0;
+
+// Shakes
+let shakeQ=[]; // {v, t}
+function addShake(v){ shakeQ.push({v,t:0.22+v}); }
+function updateShake(dt){
+  camS.shX=0; camS.shY=0;
+  shakeQ=shakeQ.filter(s=>s.t>0);
+  for(const s of shakeQ){
+    s.t-=dt;
+    const intensity=s.v*(s.t/0.22);
+    camS.shX+=(Math.random()-.5)*intensity;
+    camS.shY+=(Math.random()-.5)*intensity;
+  }
+}
+
+// Deal 6 random words
+function deal(){
+  const pool=[...WORDS].sort(()=>Math.random()-.5);
+  dealWords=pool.slice(0,6);
+  pSel=[]; cSel=[];
+  state='select'; stT=0;
+  buildWordUI();
+  showWordArea(true);
+}
+
+// CPU picks 3 random from dealWords
+function cpuPick(){
+  const pool=[...dealWords].sort(()=>Math.random()-.5);
+  cSel=pool.slice(0,3);
+}
+
+// Get dominant type of 3 selected words
+function comboType(sel){
+  const cnt={A:0,S:0,D:0,L:0,V:0};
+  sel.forEach(w=>cnt[w.t]=(cnt[w.t]||0)+1);
+  return Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
+}
+function comboPower(sel){ return sel.reduce((s,w)=>s+w.p,0); }
+function comboName(sel){ return sel.map(w=>w.k).join(''); }
+function comboRead(sel){ return sel.map(w=>w.r).join('・'); }
+
+// Determine winner
+function resolve(pWords, cWords){
+  const pt=comboType(pWords), ct=comboType(cWords);
+  const pp=comboPower(pWords), cp=comboPower(cWords);
+  let winProb=0.5;
+  if(WINS[pt] && WINS[pt].includes(ct)) winProb+=0.20;
+  if(WINS[ct] && WINS[ct].includes(pt)) winProb-=0.20;
+  winProb += (pp-cp)/180*0.20;
+  winProb=Math.max(0.15, Math.min(0.85, winProb));
+  const playerWins=Math.random()<winProb;
+  const winner=playerWins?'player':'cpu';
+  const winSel=playerWins?pWords:cWords;
+  const winPow=comboPower(winSel);
+  const damage=12+Math.floor(winPow/4)+Math.floor(Math.random()*8);
+  const pat=PATS[comboType(winSel)];
+  return {winner, damage, pat, winType:comboType(winSel), pWinProb:winProb};
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS HUD
+// ═══════════════════════════════════════════════════════════
+function hpBar(x,y,w,h,ratio,col){
+  ctx.fillStyle='#111'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=col; ctx.fillRect(x,y,Math.floor(w*Math.max(0,ratio)),h);
+  ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=1; ctx.strokeRect(x,y,w,h);
+}
+
+let pRevT=0, cRevT=0, vsT=0, techRevPhase=0;
+let resolveResult=null;
+
+function drawReveal(dt){
+  const pr=pSel, cr=cSel;
+  pRevT=Math.min(pRevT+dt*1.2, 1);
+  cRevT=Math.min(cRevT+dt*1.2, 1);
+  vsT=Math.min(vsT+dt*1.5, 1);
+
+  // Dark overlay
+  ctx.fillStyle=`rgba(0,0,0,${Math.min(stT*3,0.75)})`;
+  ctx.fillRect(0,0,W,H);
+
+  const pName=comboName(pr), pRead=comboRead(pr), pType=comboType(pr);
+  const cName=comboName(cr), cRead=comboRead(cr), cType=comboType(cr);
+  const pCol=TYPE_COLOR[pType], cCol=TYPE_COLOR[cType];
+
+  // P1 technique (left side, slides from top)
+  if(pRevT>0){
+    const yOff=(1-easeOut(pRevT))*(-60);
+    const alpha=Math.min(pRevT*4,1);
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    ctx.translate(W*0.27, H*0.38+yOff);
+    drawTechName(pName, pRead, pCol, pRevT, 1);
+    ctx.restore();
+  }
+  // CPU technique (right side)
+  if(cRevT>0.2){
+    const rt=Math.min((cRevT-0.2)/0.8,1);
+    const yOff=(1-easeOut(rt))*(-60);
+    ctx.save();
+    ctx.globalAlpha=Math.min(rt*4,1);
+    ctx.translate(W*0.73, H*0.38+yOff);
+    drawTechName(cName, cRead, cCol, rt, -1);
+    ctx.restore();
+  }
+
+  // VS
+  if(vsT>0.5){
+    const vp=Math.min((vsT-0.5)*3,1);
+    ctx.save();
+    ctx.globalAlpha=vp;
+    ctx.translate(W/2, H/2+10);
+    ctx.font=`bold ${Math.floor(22+vp*10)}px monospace`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.strokeStyle='#000'; ctx.lineWidth=3; ctx.strokeText('VS', 0, 0);
+    ctx.fillStyle='#ffffff'; ctx.fillText('VS', 0, 0);
+    ctx.restore();
+  }
+
+  // Win probability indicator
+  if(resolveResult && vsT>0.9){
+    const prob=resolveResult.pWinProb;
+    ctx.save();
+    ctx.globalAlpha=Math.min((vsT-0.9)*5,1);
+    ctx.translate(W/2, H*0.78);
+    ctx.textAlign='center'; ctx.font='9px monospace'; ctx.fillStyle='#888';
+    ctx.fillText(`P1 ${Math.round(prob*100)}%  vs  CPU ${Math.round((1-prob)*100)}%`, 0, 0);
+    ctx.restore();
+  }
+}
+
+function drawTechName(name, read, col, t, dir){
+  const sz=name.length>8?20:name.length>5?26:name.length>3?32:42;
+  ctx.save();
+  ctx.shadowColor=col; ctx.shadowBlur=15*t;
+  ctx.font=`bold ${sz}px 'Hiragino Mincho ProN','Yu Mincho',serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.strokeStyle='#000'; ctx.lineWidth=4; ctx.strokeText(name,0,0);
+  ctx.fillStyle='#fff'; ctx.fillText(name,0,0);
+  ctx.shadowBlur=0;
+  ctx.font=`9px monospace`; ctx.fillStyle=col;
+  ctx.fillText(read,0,sz*0.9);
+  ctx.restore();
+}
+
+// BIG technique name during battle
+function drawBattleName(name, read, col, alpha){
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.translate(W/2, H*0.28);
+  const sz=name.length>8?28:name.length>5?36:name.length>3?46:56;
+  ctx.shadowColor=col; ctx.shadowBlur=25;
+  ctx.font=`bold ${sz}px 'Hiragino Mincho ProN','Yu Mincho',serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  // Jagged/impact scale
+  const scaleX=1+Math.sin(Date.now()*0.04)*0.01;
+  ctx.scale(scaleX,1);
+  ctx.strokeStyle='#000'; ctx.lineWidth=5; ctx.strokeText(name,0,0);
+  ctx.fillStyle='#fff'; ctx.fillText(name,0,0);
+  ctx.shadowBlur=0;
+  ctx.font=`bold 10px monospace`; ctx.fillStyle=col;
+  ctx.fillText(read,0,sz*0.88);
+  // Type tag
+  ctx.font=`bold 11px monospace`;
+  ctx.strokeStyle='#000'; ctx.lineWidth=2;
+  ctx.strokeText(`[${TYPE_NAME[battlePat?.winType||'A']}]`, 0, sz*0.88+16);
+  ctx.fillStyle=col;
+  ctx.fillText(`[${TYPE_NAME[battlePat?.winType||'A']}]`, 0, sz*0.88+16);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  WORD UI
+// ═══════════════════════════════════════════════════════════
+const wordArea=document.getElementById('wordArea');
+const selBar=document.getElementById('selBar');
+
+function buildWordUI(){
+  wordArea.innerHTML='';
+  dealWords.forEach((w,i)=>{
+    const d=document.createElement('div');
+    d.className='wCard';
+    d.innerHTML=`<div class="typeTag" style="color:${TYPE_COLOR[w.t]}">${TYPE_NAME[w.t]}</div><div class="kj">${w.k}</div><div class="rd">${w.r}</div>`;
+    d.addEventListener('click',()=>selectWord(i));
+    d.addEventListener('touchend',e=>{e.preventDefault();selectWord(i);});
+    wordArea.appendChild(d);
+  });
+}
+function showWordArea(v){
+  wordArea.style.opacity=v?'1':'0';
+  wordArea.style.pointerEvents=v?'auto':'none';
+}
+
+function selectWord(i){
+  if(state!=='select') return;
+  const w=dealWords[i];
+  const already=pSel.indexOf(w);
+  if(already>=0){ pSel.splice(already,1); }
+  else if(pSel.length<3){ pSel.push(w); }
+  refreshWordUI();
+  if(pSel.length===3){
+    // Small delay then CPU picks
+    state='cpuThink'; stT=0;
+    setTimeout(()=>{
+      cpuPick();
+      resolveResult=resolve(pSel,cSel);
+      state='reveal'; stT=0;
+      pRevT=0; cRevT=0; vsT=0;
+      showWordArea(false);
+      // Plan battle
+      battlePat=resolveResult.pat;
+      battleWinner=resolveResult.winner;
+    },500);
+  }
+  updateSelBar();
+}
+
+function refreshWordUI(){
+  const cards=[...wordArea.querySelectorAll('.wCard')];
+  cards.forEach((d,i)=>{
+    const w=dealWords[i];
+    const idx=pSel.indexOf(w);
+    d.classList.toggle('sel',idx>=0);
+    d.classList.toggle('dim',pSel.length>=3&&idx<0);
+    d.querySelector('.num')?.remove();
+    if(idx>=0){ const n=document.createElement('div'); n.className='num'; n.textContent=idx+1; d.appendChild(n); }
+  });
+}
+function updateSelBar(){
+  selBar.textContent=pSel.length===0?'◇ ◇ ◇ を選択せよ':pSel.map((w,i)=>`[${i+1}]${w.k}`).join(' ');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════════════════════
+let lastT=0, cachedF=null, lastFT=0;
+const FINT=90;
+
+function frame(ts){
+  requestAnimationFrame(frame);
+  const dt=Math.min((ts-lastT)/1000,0.05); lastT=ts;
+  stT+=dt; flickerT+=dt;
+
+  // ── STATE MACHINE ──────────────────────────────────────
+  if(state==='deal'){
+    P.idle(flickerT); C.idle(flickerT);
+    setCam(0,2,1);
+  }
+  if(state==='select'){
+    P.idle(flickerT); C.idle(flickerT);
+    setCam(0,2,1);
+  }
+  if(state==='cpuThink'){
+    P.idle(flickerT); C.idle(flickerT);
+    setCam(0,2,1);
+    selBar.textContent='CPU 選択中…';
+  }
+  if(state==='reveal'){
+    P.idle(flickerT); C.idle(flickerT);
+    if(stT>2.5){ state='battle'; stT=0; battleT=0; }
+  }
+  if(state==='battle'){
+    battleT+=dt;
+    const pat=battlePat;
+    if(!pat){ state='deal'; deal(); return; }
+    const atk=battleWinner==='player'?P:C;
+    const def=battleWinner==='player'?C:P;
+    const f=atk.facing;
+
+    // Update positions from pattern
+    atk.x = pat.atkX(battleT, atk.sx, def.sx, f);
+    atk.y = pat.atkY(battleT);
+    def.x = def.sx + (pat.defX(battleT, def.sx, f) - def.sx);
+    // Clamp
+    atk.x=Math.max(-5,Math.min(5,atk.x));
+    def.x=Math.max(-5,Math.min(5,def.x));
+
+    // Camera from pattern
+    setCam(pat.camX(battleT,f), pat.camY(battleT), pat.camZ(battleT));
+
+    // Hit events
+    for(const h of pat.hits){
+      if(Math.abs(battleT-h.t)<dt*1.5){
+        spawnHit(def.x, 1.0, pat.col, h.n, h.big);
+        if(h.big){ spawnHit(def.x, 0.6, '#ffffff', 8, false); }
+      }
+    }
+    // Shakes
+    for(const s of pat.shakes){
+      if(Math.abs(battleT-s.t)<dt*1.5) addShake(s.v);
+    }
+
+    // Attacker animation
+    const mid=(pat.hits[0]?.t||0.5);
+    if(battleT>mid-0.05&&battleT<mid+0.1) atk.attack((battleT-mid+0.05)/0.15);
+    else atk.idle(flickerT);
+
+    // Defender hurt/ko
+    if(battleT>mid+0.05){
+      const hurtEnd=(pat.hits[pat.hits.length-1]?.t||0.8)+0.4;
+      def.hurt(Math.min((battleT-mid-0.05)/(hurtEnd-mid-0.05),1));
+    }
+
+    // Apply damage at last hit
+    const lastHit=pat.hits[pat.hits.length-1];
+    if(lastHit && Math.abs(battleT-lastHit.t)<dt*1.5){
+      if(battleWinner==='player') cHp=Math.max(0,cHp-resolveResult.damage);
+      else pHp=Math.max(0,pHp-resolveResult.damage);
+      damageNum={v:resolveResult.damage, x:battleWinner==='player'?C.x:P.x, t:1.0};
+    }
+
+    if(battleT>pat.dur){ state='result'; stT=0; }
+  }
+  if(state==='result'){
+    setCam(0,2,1);
+    P.x=lerp(P.x,P.sx,dt*4); C.x=lerp(C.x,C.sx,dt*4);
+    P.y=lerp(P.y,0,dt*4); C.y=lerp(C.y,0,dt*4);
+    if(pHp<=0||cHp<=0){ if(stT>0.5){ P.ko(stT-0.5); } }
+    else { P.idle(flickerT); }
+    C.idle(flickerT);
+    if(stT>2.5){
+      if(pHp<=0||cHp<=0){ state='gameover'; }
+      else { state='deal'; deal(); }
+    }
+  }
+  if(state==='gameover'){
+    setCam(0,2,1);
+    P.idle(flickerT); C.idle(flickerT);
+    if(pHp<=0) P.ko(stT);
+    if(cHp<=0) C.ko(stT);
+  }
+
+  updateShake(dt);
+
+  // Sync fighter meshes
+  P.sync(); C.sync();
+
+  // Apply camera
+  const z=camS.zoom;
+  cam.left=-(VH*ASP*z); cam.right=(VH*ASP*z); cam.top=VH*z; cam.bottom=-(VH*z);
+  cam.position.set(camS.x+camS.shX, camS.y+camS.shY, 14);
+  cam.lookAt(camS.x, camS.y-0.3, 0);
+  cam.updateProjectionMatrix();
+
+  // ── RENDER ─────────────────────────────────────────────
+  renderer.render(scene,cam);
+
+  // ヘタウマフィルター（常時適用）
+  if(ts-lastFT>FINT){
+    lastFT=ts;
+    ctx.drawImage(renderer.domElement,0,0);
+    const raw=ctx.getImageData(0,0,W,H);
+    cachedF=hetaFilter(raw.data);
+  }
+  if(cachedF) ctx.putImageData(cachedF,0,0);
+
+  // ── 2D OVERLAYS ─────────────────────────────────────────
+  updateParts(dt);
+
+  // Dark void effect
+  if(state==='battle'&&battlePat?.darken){
+    const darkT=Math.max(0,Math.min(1,(battleT-0.5)*3));
+    const fadeT=Math.max(0,Math.min(1,(battleT-1.2)*3));
+    ctx.fillStyle=`rgba(0,0,0,${darkT*(1-fadeT)*0.7})`;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // Battle technique name
+  if(state==='battle'){
+    const showName=comboName(battleWinner==='player'?pSel:cSel);
+    const showRead=comboRead(battleWinner==='player'?pSel:cSel);
+    const nameAlpha=Math.min(battleT*4,1)*Math.min((battlePat.dur-battleT)*3,1);
+    if(nameAlpha>0) drawBattleName(showName, showRead, battlePat?.col||'#fff', nameAlpha);
+  }
+
+  // Damage number
+  if(damageNum){
+    damageNum.t-=dt;
+    if(damageNum.t>0){
+      const a=Math.min(damageNum.t*3,1);
+      const {x,y}=w2s(damageNum.x, 2.5-(1-damageNum.t)*0.8);
+      ctx.save();
+      ctx.globalAlpha=a;
+      ctx.font='bold 28px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.shadowColor='#000'; ctx.shadowBlur=6;
+      ctx.strokeStyle='#000'; ctx.lineWidth=4; ctx.strokeText('-'+damageNum.v, x, y);
+      ctx.fillStyle='#ff4422'; ctx.fillText('-'+damageNum.v, x, y);
+      ctx.restore();
+    } else { damageNum=null; }
+  }
+
+  // Reveal phase overlay
+  if(state==='reveal') drawReveal(dt);
+
+  // HUD (always on top)
+  drawHUD();
+}
+
+function drawHUD(){
+  const BW=150,BH=11,BY=10,PX=14;
+  hpBar(PX,BY,BW,BH,pHp/120,'#44cc44');
+  hpBar(W-PX-BW,BY,BW,BH,cHp/120,'#cc3333');
+  ctx.font='bold 9px monospace'; ctx.fillStyle='#ddd';
+  ctx.textAlign='left'; ctx.fillText('P1',PX,BY-1);
+  ctx.textAlign='right'; ctx.fillText('CPU',W-PX,BY-1);
+
+  // HP numbers
+  ctx.fillStyle='#fff'; ctx.font='8px monospace'; ctx.textAlign='left';
+  ctx.fillText(pHp,PX+BW+4,BY+BH-1);
+  ctx.textAlign='right'; ctx.fillText(cHp,W-PX-BW-4,BY+BH-1);
+
+  // Status line
+  if(state==='select'){
+    ctx.fillStyle='#ffd700'; ctx.font='bold 10px monospace'; ctx.textAlign='center';
+    ctx.fillText(`${pSel.length}/3 選択`,W/2,BY+BH+10);
+  }
+  if(state==='cpuThink'){
+    ctx.fillStyle='#ff8866'; ctx.font='bold 10px monospace'; ctx.textAlign='center';
+    const dots='.'.repeat(Math.floor(stT*3)%4);
+    ctx.fillText(`CPU 思考中${dots}`,W/2,BY+BH+10);
+  }
+  if(state==='result'){
+    const won=battleWinner==='player';
+    ctx.fillStyle=won?'#44ff88':'#ff4444';
+    ctx.font='bold 16px monospace'; ctx.textAlign='center';
+    ctx.shadowColor='#000'; ctx.shadowBlur=8;
+    ctx.fillText(won?'奥義命中!':'奥義回避…', W/2, H*0.5);
+    ctx.shadowBlur=0;
+    if(pHp<=0||cHp<=0){
+      ctx.fillStyle='#fff'; ctx.font='bold 12px monospace';
+      ctx.fillText(pHp<=0?'敗北…':'勝利!!', W/2, H*0.5+20);
+    }
+  }
+  if(state==='gameover'){
+    ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,H/2-28,W,52);
+    ctx.font='bold 22px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle=pHp<=0?'#ff4444':'#88ff88';
+    ctx.shadowColor='#000'; ctx.shadowBlur=10;
+    ctx.fillText(pHp<=0?'GAME OVER':'VICTORY!', W/2, H/2);
+    ctx.font='10px monospace'; ctx.fillStyle='#aaa'; ctx.shadowBlur=0;
+    ctx.fillText('タップで再スタート', W/2, H/2+18);
+  }
+}
+
+// Tap on canvas to restart
+canvas.addEventListener('click',()=>{
+  if(state==='gameover'){ pHp=120; cHp=120; P.g.rotation.z=0; C.g.rotation.z=0; state='deal'; deal(); }
+});
+
+// ─── START ────────────────────────────────────────────────
+setTimeout(()=>{ state='deal'; deal(); }, 100);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
